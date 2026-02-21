@@ -1,6 +1,52 @@
 import express from 'express';
+import { existsSync } from 'fs';
 import { replyTokenStore, knownChannels } from './reply-tracker.js';
 import { sendLineMessages, sendChannelMessages } from './lineworks-sender.js';
+
+/**
+ * Pre-process messages to resolve file paths for file/document messages.
+ * OpenClaw sends files via originalContentUrl (file:// or http) or filePath.
+ */
+function resolveFileMessages(messages) {
+  if (!messages) return messages;
+  return messages.map(msg => {
+    // Handle file/document type messages
+    if (msg.type === 'file' || msg.type === 'document') {
+      let localPath = msg.filePath || msg.path;
+
+      // Try file:// URL from originalContentUrl
+      if (!localPath && msg.originalContentUrl) {
+        const url = msg.originalContentUrl;
+        if (url.startsWith('file://')) {
+          localPath = url.slice(7); // strip file://
+        } else if (url.startsWith('/')) {
+          localPath = url;
+        }
+      }
+
+      if (localPath && existsSync(localPath)) {
+        console.log(`[outbound] Resolved file path: ${localPath}`);
+        return { ...msg, type: 'file', _localFilePath: localPath };
+      }
+
+      console.warn(`[outbound] File message but no resolvable local path:`, JSON.stringify(msg).slice(0, 200));
+    }
+
+    // Handle image with local file path (for sending local images as files)
+    if (msg.type === 'image' && msg.originalContentUrl) {
+      const url = msg.originalContentUrl;
+      if (url.startsWith('file://') || (url.startsWith('/') && existsSync(url))) {
+        const localPath = url.startsWith('file://') ? url.slice(7) : url;
+        if (existsSync(localPath)) {
+          console.log(`[outbound] Local image → file upload: ${localPath}`);
+          return { ...msg, type: 'file', _localFilePath: localPath, fileName: msg.fileName };
+        }
+      }
+    }
+
+    return msg;
+  });
+}
 
 /**
  * Fake LINE API server.
@@ -14,7 +60,8 @@ export function createOutboundServer() {
 
   // POST /v2/bot/message/reply — reply to a message
   app.post('/v2/bot/message/reply', async (req, res) => {
-    const { replyToken, messages } = req.body;
+    const { replyToken } = req.body;
+    const messages = resolveFileMessages(req.body.messages);
     console.log(`[outbound] Reply request: replyToken=${replyToken}, messages=${messages?.length}`);
 
     if (!replyToken || !messages) {
@@ -47,7 +94,8 @@ export function createOutboundServer() {
 
   // POST /v2/bot/message/push — push a message to a user or group
   app.post('/v2/bot/message/push', async (req, res) => {
-    const { to, messages } = req.body;
+    const { to } = req.body;
+    const messages = resolveFileMessages(req.body.messages);
     console.log(`[outbound] Push request: to=${to}, messages=${messages?.length}`);
 
     if (!to || !messages) {
@@ -81,7 +129,8 @@ export function createOutboundServer() {
 
   // POST /v2/bot/message/multicast — send to multiple users
   app.post('/v2/bot/message/multicast', async (req, res) => {
-    const { to, messages } = req.body;
+    const { to } = req.body;
+    const messages = resolveFileMessages(req.body.messages);
     console.log(`[outbound] Multicast request: to=${to?.length} users, messages=${messages?.length}`);
 
     if (!to || !messages) {

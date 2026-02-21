@@ -1,7 +1,50 @@
 import { getAccessToken } from '../auth/oauth.js';
 import { config } from '../config.js';
+import { readFileSync, existsSync } from 'fs';
+import { basename } from 'path';
 
 const LW_API_BASE = 'https://www.worksapis.com/v1.0';
+
+/**
+ * Upload a file to LINE WORKS Bot Attachments API.
+ * @param {string} filePath - Local path to file
+ * @returns {string} fileId from LINE WORKS
+ */
+export async function uploadFile(filePath) {
+  if (!existsSync(filePath)) {
+    throw new Error(`File not found: ${filePath}`);
+  }
+
+  const token = await getAccessToken();
+  const botId = config.lineworks.botId;
+  const url = `${LW_API_BASE}/bots/${botId}/attachments`;
+  const fileName = basename(filePath);
+  const fileBuffer = readFileSync(filePath);
+
+  // Build multipart/form-data manually using FormData
+  const formData = new FormData();
+  formData.append('file', new Blob([fileBuffer]), fileName);
+
+  console.log(`[lw-sender] Uploading file: ${fileName} (${fileBuffer.length} bytes)`);
+
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${token}`,
+    },
+    body: formData,
+  });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    console.error(`[lw-sender] Upload failed: ${res.status} ${errText}`);
+    throw new Error(`File upload failed: ${res.status} ${errText}`);
+  }
+
+  const data = await res.json();
+  console.log(`[lw-sender] File uploaded: fileId=${data.fileId}`);
+  return data.fileId;
+}
 
 /**
  * Send a message to a LINE WORKS user via the Bot Messaging API.
@@ -73,7 +116,7 @@ export async function sendChannelMessage(channelId, content) {
  */
 export async function sendLineMessages(userId, messages) {
   for (const msg of messages) {
-    const lwContent = translateLineToLineworks(msg);
+    const lwContent = await translateLineToLineworks(msg);
     if (lwContent) {
       await sendMessage(userId, lwContent);
     }
@@ -88,7 +131,7 @@ export async function sendLineMessages(userId, messages) {
  */
 export async function sendChannelMessages(channelId, messages) {
   for (const msg of messages) {
-    const lwContent = translateLineToLineworks(msg);
+    const lwContent = await translateLineToLineworks(msg);
     if (lwContent) {
       await sendChannelMessage(channelId, lwContent);
     }
@@ -158,7 +201,7 @@ function convertMarkdownForLineWorks(text) {
 /**
  * Translate a single LINE Messaging API message to LINE WORKS format.
  */
-function translateLineToLineworks(lineMsg) {
+async function translateLineToLineworks(lineMsg) {
   switch (lineMsg.type) {
     case 'text':
       return {
@@ -203,6 +246,23 @@ function translateLineToLineworks(lineMsg) {
           text: lineMsg.altText || '[Template Message]',
         },
       };
+
+    case 'file': {
+      // File message: upload to LINE WORKS then send fileId
+      // The filePath is set by the outbound handler before calling translate
+      const filePath = lineMsg._localFilePath;
+      if (!filePath) {
+        console.warn('[lw-sender] File message without _localFilePath');
+        return { content: { type: 'text', text: `[File: ${lineMsg.fileName || 'unknown'}]` } };
+      }
+      try {
+        const fileId = await uploadFile(filePath);
+        return { content: { type: 'file', fileId } };
+      } catch (err) {
+        console.error(`[lw-sender] File upload error:`, err.message);
+        return { content: { type: 'text', text: `[File send failed: ${err.message}]` } };
+      }
+    }
 
     case 'location':
       return {
