@@ -1,0 +1,19 @@
+{
+  "name": "lineworks-bridge",
+  "version": "1.0.0",
+  "description": "Bidirectional bridge: LINE WORKS ↔ OpenClaw (via LINE Messaging API translation)",
+  "main": "src/index.js",
+  "type": "module",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js"
+  },
+  "dependencies": {
+    "express": "^4.21.0",
+    "jsonwebtoken": "^9.0.2",
+    "node-fetch": "^3.3.2"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
