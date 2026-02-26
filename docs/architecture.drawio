@@ -1,0 +1,99 @@
+<mxfile>
+  <diagram name="Architecture" id="arch-1">
+    <mxGraphModel dx="1200" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1200" pageHeight="800" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+
+        <!-- LINE WORKS User -->
+        <mxCell id="10" value="LINE WORKS&#xa;ユーザー" style="shape=mxgraph.basic.smiley;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="40" y="300" width="80" height="80" as="geometry"/>
+        </mxCell>
+
+        <!-- LINE WORKS Platform -->
+        <mxCell id="20" value="LINE WORKS&#xa;Platform" style="rounded=1;whiteSpace=wrap;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=13;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="200" y="310" width="140" height="60" as="geometry"/>
+        </mxCell>
+
+        <!-- Arrow: User → Platform -->
+        <mxCell id="e1" value="メッセージ送信" style="edgeStyle=orthogonalEdgeStyle;rounded=0;fontSize=10;" edge="1" source="10" target="20" parent="1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+
+        <!-- Bridge Box -->
+        <mxCell id="30" value="lineworks-bridge" style="swimlane;startSize=28;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=14;fontStyle=1;rounded=1;" vertex="1" parent="1">
+          <mxGeometry x="420" y="200" width="260" height="280" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="31" value="Inbound (:18800)&#xa;Webhook受信&#xa;LINE形式に変換&#xa;メディアDL" style="rounded=1;whiteSpace=wrap;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;" vertex="1" parent="30">
+          <mxGeometry x="20" y="40" width="220" height="65" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="32" value="Outbound (:18801)&#xa;Fake api.line.me&#xa;reply/push → LW API送信" style="rounded=1;whiteSpace=wrap;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;" vertex="1" parent="30">
+          <mxGeometry x="20" y="115" width="220" height="60" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="33" value="Data API (:18802)&#xa;Fake api-data.line.me&#xa;メディア配信" style="rounded=1;whiteSpace=wrap;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;" vertex="1" parent="30">
+          <mxGeometry x="20" y="185" width="220" height="60" as="geometry"/>
+        </mxCell>
+
+        <!-- Arrow: Platform → Bridge Inbound (Webhook) -->
+        <mxCell id="e2" value="Webhook&#xa;(LINE WORKS形式)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;fontSize=10;" edge="1" source="20" target="31" parent="1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+
+        <!-- Arrow: Bridge Outbound → Platform (LINE WORKS Bot API) -->
+        <mxCell id="e3" value="LINE WORKS&#xa;Bot API" style="edgeStyle=orthogonalEdgeStyle;rounded=0;fontSize=10;dashed=1;" edge="1" source="32" target="20" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="390" y="355"/>
+              <mxPoint x="390" y="400"/>
+              <mxPoint x="270" y="400"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <!-- Caddy -->
+        <mxCell id="40" value="Caddy&#xa;(TLS termination)&#xa;api.line.me → :18801&#xa;api-data.line.me → :18802" style="rounded=1;whiteSpace=wrap;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=11;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="760" y="290" width="200" height="80" as="geometry"/>
+        </mxCell>
+
+        <!-- OpenClaw Gateway -->
+        <mxCell id="50" value="OpenClaw Gateway&#xa;(LINE Plugin)" style="rounded=1;whiteSpace=wrap;fillColor=#f8cecc;strokeColor=#b85450;fontSize=13;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="1020" y="300" width="150" height="60" as="geometry"/>
+        </mxCell>
+
+        <!-- Arrow: Bridge Inbound → OpenClaw (via /line/webhook) -->
+        <mxCell id="e4" value="/line/webhook" style="edgeStyle=orthogonalEdgeStyle;rounded=0;fontSize=10;" edge="1" source="31" target="50" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="710" y="262"/>
+              <mxPoint x="710" y="210"/>
+              <mxPoint x="1095" y="210"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <!-- Arrow: OpenClaw → Caddy (thinks it's api.line.me) -->
+        <mxCell id="e5" value="api.line.me&#xa;(HTTPS)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;fontSize=10;" edge="1" source="50" target="40" parent="1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+
+        <!-- Arrow: Caddy → Bridge Outbound -->
+        <mxCell id="e6" value="reverse_proxy" style="edgeStyle=orthogonalEdgeStyle;rounded=0;fontSize=10;" edge="1" source="40" target="32" parent="1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+
+        <!-- DNS Trick annotation -->
+        <mxCell id="60" value="/etc/hosts&#xa;127.0.0.1 api.line.me&#xa;127.0.0.1 api-data.line.me" style="shape=note;size=15;fillColor=#FFF9C4;strokeColor=#F9A825;fontSize=11;align=left;spacingLeft=5;whiteSpace=wrap;" vertex="1" parent="1">
+          <mxGeometry x="780" y="140" width="200" height="70" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="e7" value="" style="dashed=1;strokeColor=#F9A825;endArrow=open;" edge="1" source="60" target="40" parent="1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
