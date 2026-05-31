@@ -117,19 +117,32 @@ export function createInboundServer() {
       }
     }
 
-    // Forward to OpenClaw gateway
+    // Forward to OpenClaw gateway.
+    // Guarded with an explicit timeout: if the gateway accepts the connection
+    // but never responds (e.g. its agent run wedges), an un-timed fetch keeps
+    // this handler hanging until the platform default (~5 min), which manifests
+    // to the user as "got the 👀 ack but never a reply". A bounded timeout
+    // fails fast and logs a clear, distinguishable error instead.
     try {
       const gwUrl = `${config.openclawGatewayUrl}/line/webhook`;
       console.log(`[inbound] Forwarding to OpenClaw: ${gwUrl}`);
 
-      const gwRes = await fetch(gwUrl, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Line-Signature': lineSignature,
-        },
-        body: lineBodyStr,
-      });
+      const ac = new AbortController();
+      const timer = setTimeout(() => ac.abort(), config.gatewayForwardTimeoutMs);
+      let gwRes;
+      try {
+        gwRes = await fetch(gwUrl, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Line-Signature': lineSignature,
+          },
+          body: lineBodyStr,
+          signal: ac.signal,
+        });
+      } finally {
+        clearTimeout(timer);
+      }
 
       const gwStatus = gwRes.status;
       const gwText = await gwRes.text();
@@ -137,8 +150,14 @@ export function createInboundServer() {
 
       res.status(200).json({ ok: true, gatewayStatus: gwStatus });
     } catch (err) {
-      console.error('[inbound] Failed to forward to OpenClaw:', err.message);
-      res.status(502).json({ error: 'Gateway unreachable', detail: err.message });
+      const timedOut = err.name === 'AbortError';
+      console.error(
+        `[inbound] Failed to forward to OpenClaw${timedOut ? ` (timed out after ${config.gatewayForwardTimeoutMs}ms)` : ''}:`,
+        err.message,
+      );
+      res
+        .status(timedOut ? 504 : 502)
+        .json({ error: timedOut ? 'Gateway timeout' : 'Gateway unreachable', detail: err.message });
     }
   });
 

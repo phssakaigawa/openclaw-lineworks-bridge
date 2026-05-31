@@ -72,6 +72,10 @@ export const config = {
   },
   lineChannelSecret: requireEnv('LINE_CHANNEL_SECRET'),
   openclawGatewayUrl: process.env.OPENCLAW_GATEWAY_URL || 'http://127.0.0.1:18789',
+  // Max time to wait for the OpenClaw gateway to respond to a forwarded webhook.
+  // Prevents the inbound handler from hanging indefinitely when the gateway
+  // stalls. Override with GATEWAY_FORWARD_TIMEOUT_MS.
+  gatewayForwardTimeoutMs: parseInt(process.env.GATEWAY_FORWARD_TIMEOUT_MS || '45000', 10),
   ports: {
     inbound: parseInt(process.env.INBOUND_PORT || '18800', 10),
     outbound: parseInt(process.env.OUTBOUND_PORT || '18801', 10),
